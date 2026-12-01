@@ -1,5 +1,9 @@
 # src/budgetick/data.py
-"""read moving ai lab .map and .scen files and the data manifest."""
+"""Read Moving AI Lab .map and .scen files and the data manifest.
+
+This module acts as a strict data parser, translating raw text files from disk
+into validated, immutable Python objects (`GridMap`, `Scenario`, `ManifestEntry`).
+"""
 
 from __future__ import annotations
 
