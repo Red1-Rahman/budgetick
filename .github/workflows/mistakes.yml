@@ -1,0 +1,25 @@
+name: mistakes
+
+# runs the checks in scripts/check_mistakes.py. each check exists because of a mistake we
+# already made. to add one, edit that script, not this file.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mistakes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python scripts/check_mistakes.py
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
