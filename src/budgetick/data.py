@@ -1,3 +1,4 @@
+# src/budgetick/data.py
 """read moving ai lab .map and .scen files and the data manifest."""
 
 from __future__ import annotations
