@@ -11,6 +11,7 @@ to add a check after a new mistake:
 
 stdlib only, so it runs anywhere. usage: python scripts/check_mistakes.py
 """
+
 import ast
 import csv
 import os
@@ -46,25 +47,78 @@ def _git(*args: str) -> list[str]:
 _SRC = ("src/",)
 _CODE = ("src/", "tests/", "scripts/", "configs/")
 _LINE_RULES = [
-    ("M004", "Any hides type errors", r"(import .*\bAny\b|:\s*Any\b|->\s*Any\b|\[Any\b|,\s*Any\b|typing\.Any\b)",
-     _SRC, (".py",), "do not use Any, write the real type"),
-    ("M005", "type: ignore without a reason hides real bugs", r"#\s*type:\s*ignore[^#]*$",
-     _SRC, (".py",), "a type: ignore needs a reason: '# type: ignore[code]  # why'"),
-    ("M006", "bare except swallows every error", r"^\s*except\s*:",
-     _SRC, (".py",), "catch a specific exception"),
-    ("M007", "library code must not print", r"^\s*print\(",
-     _SRC, (".py",), "return the value or raise, do not print"),
-    ("M008", "global numpy random state is not reproducible", r"\bnp\.random\.(?!default_rng\b)",
-     _SRC + ("tests/",), (".py",), "use np.random.default_rng(seed) with a recorded seed"),
-    ("M009", "wrong clock for timing", r"\btime\.time\(|\btime\.perf_counter\(",
-     _SRC, (".py",), "use time.perf_counter_ns()"),
-    ("M010", "process start method must be spawn on every os",
-     r"\bmultiprocessing\.(Pool|Process)\(|get_context\(\s*['\"]fork|set_start_method\(",
-     _SRC, (".py",), "use multiprocessing.get_context('spawn')"),
-    ("M011", "tests must not depend on timing", r"\btime\.(time|perf_counter|perf_counter_ns|sleep)\(",
-     ("tests/",), (".py",), "tests check correctness only, never timing"),
-    ("M012", "absolute paths break on other machines", r"\b[A-Za-z]:\\|/home/|/Users/",
-     _CODE, (".py", ".yaml", ".yml"), "build paths from the project root with pathlib"),
+    (
+        "M004",
+        "Any hides type errors",
+        r"(import .*\bAny\b|:\s*Any\b|->\s*Any\b|\[Any\b|,\s*Any\b|typing\.Any\b)",
+        _SRC,
+        (".py",),
+        "do not use Any, write the real type",
+    ),
+    (
+        "M005",
+        "type: ignore without a reason hides real bugs",
+        r"#\s*type:\s*ignore[^#]*$",
+        _SRC,
+        (".py",),
+        "a type: ignore needs a reason: '# type: ignore[code]  # why'",
+    ),
+    (
+        "M006",
+        "bare except swallows every error",
+        r"^\s*except\s*:",
+        _SRC,
+        (".py",),
+        "catch a specific exception",
+    ),
+    (
+        "M007",
+        "library code must not print",
+        r"^\s*print\(",
+        _SRC,
+        (".py",),
+        "return the value or raise, do not print",
+    ),
+    (
+        "M008",
+        "global numpy random state is not reproducible",
+        r"\bnp\.random\.(?!default_rng\b)",
+        _SRC + ("tests/",),
+        (".py",),
+        "use np.random.default_rng(seed) with a recorded seed",
+    ),
+    (
+        "M009",
+        "wrong clock for timing",
+        r"\btime\.time\(|\btime\.perf_counter\(",
+        _SRC,
+        (".py",),
+        "use time.perf_counter_ns()",
+    ),
+    (
+        "M010",
+        "process start method must be spawn on every os",
+        r"\bmultiprocessing\.(Pool|Process)\(|get_context\(\s*['\"]fork|set_start_method\(",
+        _SRC,
+        (".py",),
+        "use multiprocessing.get_context('spawn')",
+    ),
+    (
+        "M011",
+        "tests must not depend on timing",
+        r"\btime\.(time|perf_counter|perf_counter_ns|sleep)\(",
+        ("tests/",),
+        (".py",),
+        "tests check correctness only, never timing",
+    ),
+    (
+        "M012",
+        "absolute paths break on other machines",
+        r"\b[A-Za-z]:\\|/home/|/Users/",
+        _CODE,
+        (".py", ".yaml", ".yml"),
+        "build paths from the project root with pathlib",
+    ),
 ]
 
 
@@ -84,8 +138,11 @@ def _check_line_rules() -> dict[str, list[str]]:
 
 # ---------- other checks ----------
 def _check_private_files() -> list[str]:
-    return [f"{p}: private or ignored file is tracked, run: git rm --cached {p}"
-            for p in _tracked() if p.startswith(_PRIVATE) or p.endswith((".zip", ".pyc"))]
+    return [
+        f"{p}: private or ignored file is tracked, run: git rm --cached {p}"
+        for p in _tracked()
+        if p.startswith(_PRIVATE) or p.endswith((".zip", ".pyc"))
+    ]
 
 
 def _stem_case_ok(name: str) -> bool:
@@ -106,8 +163,11 @@ def _check_file_names() -> list[str]:
 
 
 def _check_raster_images() -> list[str]:
-    return [f"{p}: use a vector file (svg or pdf), not a raster image"
-            for p in _tracked() if p.lower().endswith(_RASTER) and not p.startswith("data/")]
+    return [
+        f"{p}: use a vector file (svg or pdf), not a raster image"
+        for p in _tracked()
+        if p.lower().endswith(_RASTER) and not p.startswith("data/")
+    ]
 
 
 def _parse(path: str) -> ast.AST | None:
@@ -125,10 +185,19 @@ def _check_array_dtype() -> list[str]:
             if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
                 continue
             owner = node.func.value
-            if isinstance(owner, ast.Name) and owner.id in ("np", "numpy") and node.func.attr in needs:
-                has_dtype = any(k.arg == "dtype" for k in node.keywords) or len(node.args) >= needs[node.func.attr]
+            if (
+                isinstance(owner, ast.Name)
+                and owner.id in ("np", "numpy")
+                and node.func.attr in needs
+            ):
+                has_dtype = (
+                    any(k.arg == "dtype" for k in node.keywords)
+                    or len(node.args) >= needs[node.func.attr]
+                )
                 if not has_dtype:
-                    problems.append(f"{path}:{node.lineno}: np.{node.func.attr}(...) needs an explicit dtype")
+                    problems.append(
+                        f"{path}:{node.lineno}: np.{node.func.attr}(...) needs an explicit dtype"
+                    )
     return problems
 
 
@@ -139,7 +208,9 @@ def _check_mutable_defaults() -> list[str]:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 defaults = node.args.defaults + [d for d in node.args.kw_defaults if d is not None]
                 if any(isinstance(d, (ast.List, ast.Dict, ast.Set)) for d in defaults):
-                    problems.append(f"{path}:{node.lineno}: mutable default argument in {node.name}()")
+                    problems.append(
+                        f"{path}:{node.lineno}: mutable default argument in {node.name}()"
+                    )
     return problems
 
 
@@ -156,12 +227,18 @@ def _check_data_manifest() -> list[str]:
         for row in csv.DictReader(handle):
             folder = "maps" if row["kind"] == "map" else "scenarios"
             listed.add(f"data/{folder}/{row['family']}/{row['local_name']}")
-    problems += [f"{p}: tracked but not listed in data/manifest.csv" for p in sorted(files - listed)]
-    problems += [f"{p}: listed in data/manifest.csv but not tracked" for p in sorted(listed - files)]
+    problems += [
+        f"{p}: tracked but not listed in data/manifest.csv" for p in sorted(files - listed)
+    ]
+    problems += [
+        f"{p}: listed in data/manifest.csv but not tracked" for p in sorted(listed - files)
+    ]
     readme = _ROOT / "data" / "readme.md"
     text = readme.read_text(encoding="utf-8").lower() if readme.is_file() else ""
     if "sturtevant" not in text or "moving ai" not in text:
-        problems.append("data/readme.md: must credit the Moving AI Lab and Sturtevant while data is tracked")
+        problems.append(
+            "data/readme.md: must credit the Moving AI Lab and Sturtevant while data is tracked"
+        )
     return problems
 
 
@@ -178,7 +255,9 @@ def _check_commit_messages() -> list[str]:
         if not _COMMIT_RE.match(subject):
             problems.append(f"commit '{subject}': use 'type(scope): subject'")
         elif len(subject) > _MAX_SUBJECT or subject.endswith("."):
-            problems.append(f"commit '{subject}': at most {_MAX_SUBJECT} characters and no trailing full stop")
+            problems.append(
+                f"commit '{subject}': at most {_MAX_SUBJECT} characters and no trailing full stop"
+            )
     return problems
 
 

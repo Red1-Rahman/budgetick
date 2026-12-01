@@ -1,4 +1,5 @@
 """shared array type aliases. annotate numpy and numba arrays with these."""
+
 from __future__ import annotations
 
 from typing import TypeAlias
