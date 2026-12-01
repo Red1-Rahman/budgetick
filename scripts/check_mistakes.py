@@ -1,3 +1,4 @@
+# scripts/check_mistakes.py
 """checks that stop mistakes we have already made from coming back.
 
 every check has an id (M001, M002, ...), a reason, and a function that returns a list of
