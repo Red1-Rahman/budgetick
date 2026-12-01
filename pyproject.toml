@@ -1,0 +1,70 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "budgetick"
+version = "0.0.1"
+description = "profiling parallel game ai algorithms against a real-time frame budget"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "numba",
+    "scipy",
+    "pandas",
+    "pyyaml",
+    "psutil",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "mypy"]
+gpu = ["nvidia-ml-py"]
+
+# enable once src/budgetick/cli.py exists:
+# [project.scripts]
+# budgetick = "budgetick.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/budgetick"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["data: needs the downloaded map files in data/ (skipped when they are missing)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+# ANN: every function fully annotated. C90, PLR: complexity and size limits (see simple-and-maintainable skill)
+select = ["E", "F", "I", "UP", "B", "SIM", "ANN", "C4", "C90", "PLR0912", "PLR0913", "PLR0915"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 8
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 10
+max-statements = 40
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN"]
+"scripts/*" = ["ANN", "C901", "PLR0912", "PLR0913", "PLR0915"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
+
+# numba ships no type information
+[[tool.mypy.overrides]]
+module = ["numba", "numba.*"]
+ignore_missing_imports = true
+
+# numba's njit decorator is untyped, so the kernel modules need this one exception
+[[tool.mypy.overrides]]
+module = ["budgetick.influence_map", "budgetick.utility_ai", "budgetick.astar"]
+disallow_untyped_decorators = false
