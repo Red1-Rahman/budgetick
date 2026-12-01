@@ -1,3 +1,4 @@
+# scripts/dev.py
 """development tasks for budgetick.
 
 stdlib only, so it runs before any dependency is installed, on windows, linux and macos.
