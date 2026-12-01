@@ -90,6 +90,43 @@ def test_load_scenarios_rejects_out_of_bounds_start(tmp_path):
         load_scenarios(path)
 
 
+def test_load_scenarios_accepts_spaces_and_version_1_0(tmp_path):
+    path = tmp_path / "test.map.scen"
+    path.write_text("version 1.0\n0 test.map 4 3 0 0 2 1 2.41421356\n", encoding="utf-8")
+
+    scenarios = load_scenarios(path)
+
+    assert len(scenarios) == 1
+    assert scenarios[0].goal == (2, 1)
+
+
+@pytest.mark.parametrize("header", ["version 2", "version x", "version", "version 1 2"])
+def test_load_scenarios_rejects_bad_version(tmp_path, header):
+    path = tmp_path / "test.map.scen"
+    path.write_text(f"{header}\n0\ttest.map\t4\t3\t0\t0\t2\t1\t2.0\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="version"):
+        load_scenarios(path)
+
+
+@pytest.mark.parametrize("value", ["-1.0", "nan", "inf", "-inf"])
+def test_load_scenarios_rejects_bad_optimal_length(tmp_path, value):
+    path = tmp_path / "test.map.scen"
+    path.write_text(f"version 1\n0\ttest.map\t4\t3\t0\t0\t2\t1\t{value}\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="optimal length"):
+        load_scenarios(path)
+
+
+def test_load_scenarios_allows_zero_for_coincident_endpoints(tmp_path):
+    path = tmp_path / "test.map.scen"
+    path.write_text("version 1\n0\ttest.map\t4\t3\t1\t1\t1\t1\t0.0\n", encoding="utf-8")
+
+    scenarios = load_scenarios(path)
+
+    assert scenarios[0].optimal_length == 0.0
+
+
 def test_read_manifest_reads_rows(tmp_path):
     path = tmp_path / "manifest.csv"
     path.write_text(

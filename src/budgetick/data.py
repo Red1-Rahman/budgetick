@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -102,9 +103,9 @@ def load_map(path: Path) -> GridMap:
 
 
 def _parse_scenario(line: str, path: Path, number: int) -> Scenario:
-    fields = line.split("\t")
+    fields = line.split()
     if len(fields) != _SCENARIO_FIELDS:
-        raise ValueError(f"{path}:{number}: expected {_SCENARIO_FIELDS} tab separated fields")
+        raise ValueError(f"{path}:{number}: expected {_SCENARIO_FIELDS} fields")
     try:
         width, height, start_x, start_y, goal_x, goal_y = (int(v) for v in fields[2:8])
         optimal_length = float(fields[8])
@@ -116,6 +117,8 @@ def _parse_scenario(line: str, path: Path, number: int) -> Scenario:
         raise ValueError(f"{path}:{number}: start ({start_x}, {start_y}) is off the map")
     if not (0 <= goal_x < width and 0 <= goal_y < height):
         raise ValueError(f"{path}:{number}: goal ({goal_x}, {goal_y}) is off the map")
+    if not math.isfinite(optimal_length) or optimal_length < 0:
+        raise ValueError(f"{path}:{number}: optimal length must be finite and non-negative")
     return Scenario(
         bucket=fields[0],
         map_name=fields[1],
@@ -127,11 +130,24 @@ def _parse_scenario(line: str, path: Path, number: int) -> Scenario:
     )
 
 
+def _check_version(line: str, path: Path) -> None:
+    parts = line.split()
+    if len(parts) != 2 or parts[0] != "version":
+        raise ValueError(f"{path}: first line must be 'version 1'")
+    try:
+        version = float(parts[1])
+    except ValueError as error:
+        raise ValueError(f"{path}: unsupported scenario version {parts[1]!r}") from error
+    if version != 1.0:
+        raise ValueError(f"{path}: unsupported scenario version {parts[1]!r}")
+
+
 def load_scenarios(path: Path) -> list[Scenario]:
     """Read a moving ai .scen file into a list of problems."""
     lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if not lines or not lines[0].startswith("version "):
-        raise ValueError(f"{path}: first line must be a version line")
+    if not lines:
+        raise ValueError(f"{path}: scenario file is empty")
+    _check_version(lines[0], path)
     return [_parse_scenario(line, path, number) for number, line in enumerate(lines[1:], start=2)]
 
 
