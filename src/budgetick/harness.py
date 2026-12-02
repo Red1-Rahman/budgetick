@@ -153,6 +153,20 @@ def hardware_info() -> HardwareInfo:
     )
 
 
+def _time_call(action: Callable[[], _T], clock: Callable[[], int]) -> tuple[_T, int]:
+    """Return one callback's result and elapsed nanoseconds."""
+    start = clock()
+    result = action()
+    return result, clock() - start
+
+
+def _time_phase(action: Callable[[_T], object], value: _T, clock: Callable[[], int]) -> int:
+    """Return one value-taking callback's elapsed nanoseconds."""
+    start = clock()
+    action(value)
+    return clock() - start
+
+
 def run_repeats(
     spec: BenchmarkSpec,
     setup: Callable[[], _T],
@@ -176,15 +190,9 @@ def run_repeats(
         teardown(value)
     rows: list[BenchmarkRow] = []
     for repeat in range(spec.repeats):
-        start = clock()
-        value = setup()
-        setup_ns = clock() - start
-        start = clock()
-        compute(value)
-        compute_ns = clock() - start
-        start = clock()
-        teardown(value)
-        teardown_ns = clock() - start
+        value, setup_ns = _time_call(setup, clock)
+        compute_ns = _time_phase(compute, value, clock)
+        teardown_ns = _time_phase(teardown, value, clock)
         rows.append(
             BenchmarkRow(
                 experiment=spec.experiment,
