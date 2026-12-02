@@ -167,6 +167,25 @@ def _time_phase(action: Callable[[_T], object], value: _T, clock: Callable[[], i
     return clock() - start
 
 
+def _write_metadata(hardware: HardwareInfo, path: Path) -> None:
+    """Write hardware facts as an adjacent JSON file."""
+    metadata = {
+        "machine_id": hardware.machine_id,
+        "cpu_model": hardware.cpu_model,
+        "physical_cores": hardware.physical_cores,
+        "logical_cores": hardware.logical_cores,
+        "memory_bytes": hardware.memory_bytes,
+        "os_name": hardware.os_name,
+        "python_version": hardware.python_version,
+        "numpy_version": hardware.numpy_version,
+        "numba_version": hardware.numba_version,
+        "numba_threading_layer": hardware.numba_threading_layer,
+        "power_plan": hardware.power_plan,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+
+
 def run_repeats(
     spec: BenchmarkSpec,
     setup: Callable[[], _T],
@@ -239,18 +258,4 @@ def write_results(
                     "teardown_ns": row.teardown_ns,
                 }
             )
-    metadata_path.parent.mkdir(parents=True, exist_ok=True)
-    metadata = {
-        "machine_id": hardware.machine_id,
-        "cpu_model": hardware.cpu_model,
-        "physical_cores": hardware.physical_cores,
-        "logical_cores": hardware.logical_cores,
-        "memory_bytes": hardware.memory_bytes,
-        "os_name": hardware.os_name,
-        "python_version": hardware.python_version,
-        "numpy_version": hardware.numpy_version,
-        "numba_version": hardware.numba_version,
-        "numba_threading_layer": hardware.numba_threading_layer,
-        "power_plan": hardware.power_plan,
-    }
-    metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    _write_metadata(hardware, metadata_path)
