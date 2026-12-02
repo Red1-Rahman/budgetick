@@ -1,3 +1,4 @@
+# scripts/dev.py
 """development tasks for budgetick.
 
 stdlib only, so it runs before any dependency is installed, on windows, linux and macos.
@@ -18,6 +19,7 @@ tasks:
     exec     run any command inside the venv, for example:
              python scripts/dev.py exec -- python -c "print(1)"
 """
+
 import argparse
 import os
 import platform
@@ -41,7 +43,8 @@ for name in ("numpy", "numba", "scipy", "pandas", "psutil", "matplotlib"):
         print(f"  {name}: not available ({type(error).__name__})")
 try:
     import psutil
-    print(f"  cpu cores: {psutil.cpu_count(logical=False)} physical, {psutil.cpu_count(logical=True)} logical")
+    print(f"  cpu cores: {psutil.cpu_count(logical=False)} physical, "
+          f"{psutil.cpu_count(logical=True)} logical")
     print(f"  memory: {psutil.virtual_memory().total / 2**30:.1f} GiB")
 except Exception:
     print(f"  cpu cores: {os.cpu_count()} logical")
@@ -94,7 +97,9 @@ def _power_info():
 
 def _task_setup(args):
     if sys.version_info < (3, 11) and not args.python:
-        raise SystemExit("python 3.11 or newer is required (use --python to pick another interpreter)")
+        raise SystemExit(
+            "python 3.11 or newer is required (use --python to pick another interpreter)"
+        )
     base = args.python or sys.executable
     if not _venv_python().exists():
         _run([base, "-m", "venv", _VENV])
@@ -109,7 +114,8 @@ def _task_check(args):
     print(f"os: {platform.system()} {platform.release()} ({platform.machine()})")
     print(f"python running this script: {platform.python_version()}")
     print(f"power: {_power_info()}")
-    print(f"nvidia-smi: {'found' if shutil.which('nvidia-smi') else 'not found (gpu work needs an nvidia gpu)'}")
+    gpu = "found" if shutil.which("nvidia-smi") else "not found (gpu work needs an nvidia gpu)"
+    print(f"nvidia-smi: {gpu}")
     if _venv_python().exists():
         print(f"venv: {_VENV}")
         _run([_venv_python(), "-c", _PROBE], check=False)
@@ -145,8 +151,13 @@ def _task_data(args):
 
 def _task_freeze(args):
     python = _require_venv()
-    out = subprocess.run([str(python), "-m", "pip", "freeze", "--exclude-editable"],
-                         cwd=_ROOT, capture_output=True, text=True, check=True)
+    out = subprocess.run(
+        [str(python), "-m", "pip", "freeze", "--exclude-editable"],
+        cwd=_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     target = _ROOT / f"requirements-lock-{platform.system().lower()}.txt"
     target.write_text(out.stdout, encoding="utf-8", newline="\n")
     print(f"wrote {target.name} ({len(out.stdout.splitlines())} packages)")
@@ -157,8 +168,11 @@ def _task_clean(args):
     for folder, dirs, _files in os.walk(_ROOT):
         dirs[:] = [d for d in dirs if d not in {".venv", ".git", "data", "results", "temp"}]
         for name in list(dirs):
-            if name in _CACHE_DIRS or name.endswith(".egg-info") or (
-                    Path(folder) == _ROOT and name in _BUILD_DIRS):
+            if (
+                name in _CACHE_DIRS
+                or name.endswith(".egg-info")
+                or (Path(folder) == _ROOT and name in _BUILD_DIRS)
+            ):
                 shutil.rmtree(Path(folder) / name, ignore_errors=True)
                 dirs.remove(name)
                 removed += 1
@@ -172,8 +186,9 @@ def _task_exec(args):
     python = _require_venv()
     # put the venv first on PATH so plain names like "pytest" or "python" resolve there
     bin_dir = str(python.parent)
-    env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ.get("PATH", ""),
-               VIRTUAL_ENV=str(_VENV))
+    env = dict(
+        os.environ, PATH=bin_dir + os.pathsep + os.environ.get("PATH", ""), VIRTUAL_ENV=str(_VENV)
+    )
     print("+ " + " ".join(command), flush=True)
     raise SystemExit(subprocess.run(command, cwd=_ROOT, env=env).returncode)
 
@@ -183,7 +198,11 @@ def main():
     sub = parser.add_subparsers(dest="task", required=True)
 
     setup = sub.add_parser("setup", help="create .venv and install the package")
-    setup.add_argument("--extras", default="dev", help="comma separated extras, default: dev (use dev,gpu for gpu work)")
+    setup.add_argument(
+        "--extras",
+        default="dev",
+        help="comma separated extras, default: dev (use dev,gpu for gpu work)",
+    )
     setup.add_argument("--python", help="interpreter used to create the venv")
     setup.set_defaults(func=_task_setup)
 
