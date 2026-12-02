@@ -29,6 +29,7 @@ _MAX_SUBJECT = 72
 _SCOPES = frozenset(
     {"data", "kernels", "backends", "harness", "analysis", "reporting", "cli", "docs", "ci"}
 )
+_OPTIMAL_TOL_RE = re.compile(r"optimal_length.{0,200}?\babs\s*=\s*([0-9.eE+-]+)", re.DOTALL)
 _PRIVATE = ("AGENTS.md", "CLAUDE.md", ".agents/", ".venv/", "temp/")
 _RASTER = (".png", ".jpg", ".jpeg", ".gif", ".bmp")
 
@@ -299,6 +300,26 @@ def _check_influence_blocked_regression() -> list[str]:
     return []
 
 
+def _check_scenario_tolerance() -> list[str]:
+    problems = []
+    for path in _tracked():
+        if not path.startswith("tests/") or not path.endswith(".py"):
+            continue
+        text = (_ROOT / path).read_text(encoding="utf-8")
+        for match in _OPTIMAL_TOL_RE.finditer(text):
+            try:
+                tolerance = float(match.group(1))
+            except ValueError:
+                continue
+            if tolerance < 1e-4:
+                line = text.count("\n", 0, match.start()) + 1
+                problems.append(
+                    f"{path}:{line}: scenario lengths use a rounded sqrt(2); "
+                    "compare with abs=1e-4 or looser"
+                )
+    return problems
+
+
 _CHECKS: list[tuple[str, str, Callable[[], list[str]]]] = [
     ("M001", "private files and downloads must never be committed", _check_private_files),
     ("M002", "one case per name, underscores not hyphens (naming rule)", _check_file_names),
@@ -312,6 +333,11 @@ _CHECKS: list[tuple[str, str, Callable[[], list[str]]]] = [
         "M018",
         "influence blocked-source regression test must stay",
         _check_influence_blocked_regression,
+    ),
+    (
+        "M019",
+        "scenario lengths are rounded, so test tolerances must be loose",
+        _check_scenario_tolerance,
     ),
 ]
 
