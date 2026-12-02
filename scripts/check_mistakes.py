@@ -26,6 +26,10 @@ _ROOT = Path(__file__).resolve().parent.parent
 _SELF = "scripts/check_mistakes.py"
 _COMMIT_RE = re.compile(r"^(feat|fix|docs|test|refactor|perf|build|ci|chore)(\([a-z0-9_]+\))?: \S")
 _MAX_SUBJECT = 72
+_SCOPES = frozenset(
+    {"data", "kernels", "backends", "harness", "analysis", "reporting", "cli", "docs", "ci"}
+)
+_OPTIMAL_TOL_RE = re.compile(r"optimal_length.{0,200}?\babs\s*=\s*([0-9.eE+-]+)", re.DOTALL)
 _PRIVATE = ("AGENTS.md", "CLAUDE.md", ".agents/", ".venv/", "temp/")
 _RASTER = (".png", ".jpg", ".jpeg", ".gif", ".bmp")
 
@@ -262,6 +266,60 @@ def _check_commit_messages() -> list[str]:
     return problems
 
 
+def _check_commit_scopes() -> list[str]:
+    problems = []
+    for subject in _commit_subjects():
+        match = _COMMIT_RE.match(subject)
+        if not match:
+            continue
+        scope = match.group(2)
+        if scope is None:
+            continue
+        name = scope[1:-1]
+        if name not in _SCOPES:
+            problems.append(
+                f"commit '{subject}': scope '{name}' is not in docs/conventions.md; "
+                f"use one of {', '.join(sorted(_SCOPES))}"
+            )
+    return problems
+
+
+def _check_influence_blocked_regression() -> list[str]:
+    source = _ROOT / "src" / "budgetick" / "influence_map.py"
+    if not source.is_file():
+        return []
+    test_path = "tests/test_influence_map.py"
+    test_file = _ROOT / test_path
+    if not test_file.is_file():
+        return [f"{test_path}: missing; keep the blocked-source regression test"]
+    if "def test_blocked_source_does_not_leak(" not in test_file.read_text(encoding="utf-8"):
+        return [
+            f"{test_path}: keep test_blocked_source_does_not_leak; "
+            "it catches influence leaking out of walls"
+        ]
+    return []
+
+
+def _check_scenario_tolerance() -> list[str]:
+    problems = []
+    for path in _tracked():
+        if not path.startswith("tests/") or not path.endswith(".py"):
+            continue
+        text = (_ROOT / path).read_text(encoding="utf-8")
+        for match in _OPTIMAL_TOL_RE.finditer(text):
+            try:
+                tolerance = float(match.group(1))
+            except ValueError:
+                continue
+            if tolerance < 1e-4:
+                line = text.count("\n", 0, match.start()) + 1
+                problems.append(
+                    f"{path}:{line}: scenario lengths use a rounded sqrt(2); "
+                    "compare with abs=1e-4 or looser"
+                )
+    return problems
+
+
 _CHECKS: list[tuple[str, str, Callable[[], list[str]]]] = [
     ("M001", "private files and downloads must never be committed", _check_private_files),
     ("M002", "one case per name, underscores not hyphens (naming rule)", _check_file_names),
@@ -270,6 +328,17 @@ _CHECKS: list[tuple[str, str, Callable[[], list[str]]]] = [
     ("M014", "mutable default arguments share state between calls", _check_mutable_defaults),
     ("M015", "tracked data must match the manifest and keep its attribution", _check_data_manifest),
     ("M016", "commit messages follow type(scope): subject", _check_commit_messages),
+    ("M017", "commit scopes must match docs/conventions.md", _check_commit_scopes),
+    (
+        "M018",
+        "influence blocked-source regression test must stay",
+        _check_influence_blocked_regression,
+    ),
+    (
+        "M019",
+        "scenario lengths are rounded, so test tolerances must be loose",
+        _check_scenario_tolerance,
+    ),
 ]
 
 
