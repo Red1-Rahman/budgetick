@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "mypy"]
+dev = ["pytest", "ruff", "mypy", "types-psutil"]
 gpu = ["nvidia-ml-py"]
 
 # enable once src/budgetick/cli.py exists:
