@@ -101,6 +101,27 @@ def test_run_repeats_without_warmup_records_all_rows():
     assert rows[0].teardown_ns == 1
 
 
+@pytest.mark.parametrize("warmup", [0, 1])
+def test_run_repeats_tears_down_when_compute_fails(warmup: int) -> None:
+    calls: list[str] = []
+
+    def setup() -> int:
+        calls.append("setup")
+        return 1
+
+    def compute(value: int) -> None:
+        calls.append("compute")
+        raise RuntimeError("compute failed")
+
+    def teardown(value: int) -> None:
+        calls.append("teardown")
+
+    with pytest.raises(RuntimeError, match="compute failed"):
+        run_repeats(_spec(warmup=warmup), setup, compute, teardown)
+
+    assert calls == ["setup", "compute", "teardown"]
+
+
 @pytest.mark.parametrize(
     ("field", "value", "match"),
     [

@@ -205,13 +205,17 @@ def run_repeats(
     """
     for _ in range(spec.warmup):
         value = setup()
-        compute(value)
-        teardown(value)
+        try:
+            compute(value)
+        finally:
+            teardown(value)
     rows: list[BenchmarkRow] = []
     for repeat in range(spec.repeats):
         value, setup_ns = _time_call(setup, clock)
-        compute_ns = _time_phase(compute, value, clock)
-        teardown_ns = _time_phase(teardown, value, clock)
+        try:
+            compute_ns = _time_phase(compute, value, clock)
+        finally:
+            teardown_ns = _time_phase(teardown, value, clock)
         rows.append(
             BenchmarkRow(
                 experiment=spec.experiment,
