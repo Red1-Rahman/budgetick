@@ -12,6 +12,7 @@ from budgetick.harness import (
     BenchmarkRow,
     BenchmarkSpec,
     HardwareInfo,
+    _background_load,
     hardware_info,
     run_repeats,
     write_results,
@@ -45,6 +46,9 @@ def _hardware() -> HardwareInfo:
         numba_version="0.60.0",
         numba_threading_layer="workqueue",
         power_plan="test-plan",
+        numba_num_threads=8,
+        numba_boundscheck=False,
+        numba_debug=False,
     )
 
 
@@ -79,6 +83,22 @@ def test_run_repeats_times_each_phase_and_skips_warmup():
     assert rows[0].workers == 1
     assert rows[0].input_size == 4
     assert rows[0].seed == 7
+
+
+def test_run_repeats_records_background_load(monkeypatch):
+    monkeypatch.setattr("budgetick.harness._background_load", lambda: 42.5)
+    times = iter(range(180))
+
+    def clock() -> int:
+        return next(times)
+
+    rows = run_repeats(_spec(), lambda: 1, lambda value: value, lambda value: None, clock)
+
+    assert [row.background_cpu_percent for row in rows] == [42.5] * 30
+
+
+def test_background_load_is_sampled_from_the_system():
+    assert _background_load() >= 0.0
 
 
 def test_run_repeats_without_warmup_records_all_rows():
@@ -159,6 +179,9 @@ def test_hardware_info_has_required_facts():
     assert info.numba_version
     assert info.numba_threading_layer
     assert info.power_plan
+    assert info.numba_num_threads >= 1
+    assert isinstance(info.numba_boundscheck, bool)
+    assert isinstance(info.numba_debug, bool)
 
 
 def test_write_results_writes_csv_and_metadata(tmp_path: Path):
@@ -169,6 +192,7 @@ def test_write_results_writes_csv_and_metadata(tmp_path: Path):
         input_size=4,
         repeat=0,
         seed=7,
+        background_cpu_percent=12.5,
         setup_ns=10,
         compute_ns=20,
         teardown_ns=30,
@@ -188,6 +212,7 @@ def test_write_results_writes_csv_and_metadata(tmp_path: Path):
         "input_size",
         "repeat",
         "seed",
+        "background_cpu_percent",
         "setup_ns",
         "compute_ns",
         "teardown_ns",
@@ -200,6 +225,7 @@ def test_write_results_writes_csv_and_metadata(tmp_path: Path):
             "input_size": "4",
             "repeat": "0",
             "seed": "7",
+            "background_cpu_percent": "12.5",
             "setup_ns": "10",
             "compute_ns": "20",
             "teardown_ns": "30",
@@ -218,6 +244,9 @@ def test_write_results_writes_csv_and_metadata(tmp_path: Path):
         "numba_version": "0.60.0",
         "numba_threading_layer": "workqueue",
         "power_plan": "test-plan",
+        "numba_num_threads": 8,
+        "numba_boundscheck": False,
+        "numba_debug": False,
     }
 
 
@@ -236,6 +265,7 @@ def test_write_results_writes_header_when_no_rows(tmp_path: Path):
             "input_size",
             "repeat",
             "seed",
+            "background_cpu_percent",
             "setup_ns",
             "compute_ns",
             "teardown_ns",

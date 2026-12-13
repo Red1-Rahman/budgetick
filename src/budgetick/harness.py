@@ -31,6 +31,7 @@ __all__ = [
 Backend: TypeAlias = Literal["serial", "threads", "processes"]
 
 MIN_REPEATS: Final = 30
+_LOAD_SAMPLE_SECONDS: Final = 0.1
 
 _ROW_FIELDS = (
     "experiment",
@@ -39,6 +40,7 @@ _ROW_FIELDS = (
     "input_size",
     "repeat",
     "seed",
+    "background_cpu_percent",
     "setup_ns",
     "compute_ns",
     "teardown_ns",
@@ -83,6 +85,7 @@ class BenchmarkRow:
     input_size: int
     repeat: int
     seed: int
+    background_cpu_percent: float
     setup_ns: int
     compute_ns: int
     teardown_ns: int
@@ -103,6 +106,9 @@ class HardwareInfo:
     numba_version: str
     numba_threading_layer: str
     power_plan: str
+    numba_num_threads: int
+    numba_boundscheck: bool
+    numba_debug: bool
 
 
 def _power_plan() -> str:
@@ -150,7 +156,16 @@ def hardware_info() -> HardwareInfo:
         numba_version=numba.__version__,
         numba_threading_layer=_numba_threading_layer(),
         power_plan=_power_plan(),
+        # getattr: numba.config values are set at import time and untyped
+        numba_num_threads=int(getattr(numba.config, "NUMBA_NUM_THREADS", 0)),
+        numba_boundscheck=bool(getattr(numba.config, "NUMBA_BOUNDSCHECK", False)),
+        numba_debug=bool(getattr(numba.config, "NUMBA_DEBUG", False)),
     )
+
+
+def _background_load() -> float:
+    """Return the system CPU use sampled just before a run starts."""
+    return psutil.cpu_percent(interval=_LOAD_SAMPLE_SECONDS)
 
 
 def _time_call(action: Callable[[], _T], clock: Callable[[], int]) -> tuple[_T, int]:
@@ -181,6 +196,9 @@ def _write_metadata(hardware: HardwareInfo, path: Path) -> None:
         "numba_version": hardware.numba_version,
         "numba_threading_layer": hardware.numba_threading_layer,
         "power_plan": hardware.power_plan,
+        "numba_num_threads": hardware.numba_num_threads,
+        "numba_boundscheck": hardware.numba_boundscheck,
+        "numba_debug": hardware.numba_debug,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -203,6 +221,7 @@ def run_repeats(
     This function only times. The caller must compare the output with the serial
     result before accepting the timings.
     """
+    background = _background_load()
     for _ in range(spec.warmup):
         value = setup()
         try:
@@ -224,6 +243,7 @@ def run_repeats(
                 input_size=spec.input_size,
                 repeat=repeat,
                 seed=spec.seed,
+                background_cpu_percent=background,
                 setup_ns=setup_ns,
                 compute_ns=compute_ns,
                 teardown_ns=teardown_ns,
@@ -257,6 +277,7 @@ def write_results(
                     "input_size": row.input_size,
                     "repeat": row.repeat,
                     "seed": row.seed,
+                    "background_cpu_percent": row.background_cpu_percent,
                     "setup_ns": row.setup_ns,
                     "compute_ns": row.compute_ns,
                     "teardown_ns": row.teardown_ns,
