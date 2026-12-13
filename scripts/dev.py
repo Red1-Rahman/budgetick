@@ -143,6 +143,7 @@ def _task_lint(args):
     _run([python, "-m", "ruff", "check", "."])
     _run([python, "-m", "ruff", "format", "--check", "."])
     _run([python, "-m", "mypy"])
+    _run([_venv_tool("lint-imports")])
 
 
 def _task_data(args):
