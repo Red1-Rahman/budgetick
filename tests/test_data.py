@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from budgetick.data import load_map, load_scenarios, read_manifest
+from budgetick.data import load_map, load_scenarios, make_synthetic_map, read_manifest
 
 _DATA = Path(__file__).resolve().parent.parent / "data"
 _NEEDS_DATA = pytest.mark.skipif(
@@ -125,6 +125,59 @@ def test_load_scenarios_allows_zero_for_coincident_endpoints(tmp_path):
     scenarios = load_scenarios(path)
 
     assert scenarios[0].optimal_length == 0.0
+
+
+def test_make_synthetic_map_is_deterministic():
+    first = make_synthetic_map(64, 48, 0.3, seed=7)
+    second = make_synthetic_map(64, 48, 0.3, seed=7)
+
+    assert first.passable.tolist() == second.passable.tolist()
+
+
+def test_make_synthetic_map_matches_default_rng():
+    grid = make_synthetic_map(16, 8, 0.25, seed=3)
+
+    expected = np.random.default_rng(3).random((8, 16)) >= 0.25
+    assert grid.passable.tolist() == expected.tolist()
+
+
+def test_make_synthetic_map_uses_the_requested_density():
+    grid = make_synthetic_map(200, 200, 0.4, seed=11)
+
+    blocked_fraction = 1.0 - grid.passable.mean()
+    assert abs(blocked_fraction - 0.4) < 0.02
+
+
+def test_make_synthetic_map_extreme_densities():
+    open_grid = make_synthetic_map(4, 3, 0.0, seed=0)
+    blocked_grid = make_synthetic_map(4, 3, 1.0, seed=0)
+
+    assert open_grid.passable.all()
+    assert not blocked_grid.passable.any()
+
+
+def test_make_synthetic_map_shape_and_name():
+    grid = make_synthetic_map(5, 7, 0.1, seed=0)
+
+    assert grid.name == "synthetic"
+    assert (grid.width, grid.height) == (5, 7)
+    assert grid.passable.shape == (7, 5)
+    assert grid.passable.dtype == np.bool_
+
+
+@pytest.mark.parametrize(
+    "width,height,density,seed,match",
+    [
+        (0, 4, 0.1, 0, "width"),
+        (4, 0, 0.1, 0, "height"),
+        (4, 4, -0.1, 0, "density"),
+        (4, 4, 1.1, 0, "density"),
+        (4, 4, 0.1, -1, "seed"),
+    ],
+)
+def test_make_synthetic_map_rejects_bad_input(width, height, density, seed, match):
+    with pytest.raises(ValueError, match=match):
+        make_synthetic_map(width, height, density, seed)
 
 
 def test_read_manifest_reads_rows(tmp_path):
