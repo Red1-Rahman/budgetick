@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
+from multiprocessing.shared_memory import SharedMemory
+
 import numba
 import numpy as np
 import pytest
 
 from budgetick._types import BoolArray, FloatArray, IntArray
 from budgetick.astar import shortest_path_lengths
-from budgetick.backends import astar_threads, influence_threads, utility_threads
+from budgetick.backends import (
+    astar_threads,
+    influence_threads,
+    utility_processes_compute,
+    utility_processes_setup,
+    utility_processes_teardown,
+    utility_threads,
+)
 from budgetick.influence_map import diffuse_influence
-from budgetick.utility_ai import score_actions
+from budgetick.utility_ai import UtilityResult, score_actions
 
 # thread counts every machine supports, plus this machine's numba thread limit
 _LIMIT = int(numba.config.NUMBA_NUM_THREADS)
@@ -106,6 +115,84 @@ def test_astar_threads_rejects_unknown_schedule():
 
     with pytest.raises(ValueError, match="schedule"):
         astar_threads(passable, starts, goals, workers=1, schedule="random")
+
+
+def _run_processes(considerations: FloatArray, weights: FloatArray, workers: int) -> UtilityResult:
+    run = utility_processes_setup(considerations, weights, workers)
+    try:
+        return utility_processes_compute(run)
+    finally:
+        utility_processes_teardown(run)
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_utility_processes_matches_serial(workers: int):
+    considerations, weights = _utility_inputs()
+
+    expected = score_actions(considerations, weights)
+    result = _run_processes(considerations, weights, workers)
+
+    assert np.array_equal(result.best_action, expected.best_action)
+    assert np.array_equal(result.best_score, expected.best_score)
+
+
+def test_utility_processes_compute_can_run_twice_per_setup():
+    considerations, weights = _utility_inputs()
+    expected = score_actions(considerations, weights)
+    run = utility_processes_setup(considerations, weights, 1)
+
+    try:
+        first = utility_processes_compute(run)
+        second = utility_processes_compute(run)
+    finally:
+        utility_processes_teardown(run)
+
+    assert np.array_equal(first.best_action, expected.best_action)
+    assert np.array_equal(second.best_score, expected.best_score)
+
+
+def test_processes_more_workers_than_agents_still_match():
+    considerations = np.arange(8, dtype=np.float64).reshape(2, 2, 2)
+    weights = np.array([1.0, -1.0], dtype=np.float64)
+    expected = score_actions(considerations, weights)
+
+    result = _run_processes(considerations, weights, workers=4)
+
+    assert np.array_equal(result.best_action, expected.best_action)
+    assert np.array_equal(result.best_score, expected.best_score)
+
+
+def test_processes_teardown_unlinks_shared_memory():
+    considerations, weights = _utility_inputs()
+    run = utility_processes_setup(considerations, weights, 1)
+    names = [
+        run.considerations.name,
+        run.weights.name,
+        run.actions.name,
+        run.scores.name,
+    ]
+
+    utility_processes_teardown(run)
+
+    for name in names:
+        with pytest.raises(FileNotFoundError):
+            SharedMemory(name)
+
+
+def test_processes_rejects_zero_workers():
+    considerations, weights = _utility_inputs()
+
+    with pytest.raises(ValueError, match="workers"):
+        utility_processes_setup(considerations, weights, 0)
+
+
+def test_processes_validate_inputs_like_the_serial_kernel():
+    considerations, weights = _utility_inputs()
+    bad = considerations.copy()
+    bad[0, 0, 0] = np.nan
+
+    with pytest.raises(ValueError, match="finite"):
+        utility_processes_setup(bad, weights, 1)
 
 
 def test_threads_validate_inputs_like_the_serial_kernels():
