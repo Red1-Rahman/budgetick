@@ -23,6 +23,7 @@ __all__ = [
     "Scenario",
     "load_map",
     "load_scenarios",
+    "make_synthetic_map",
     "read_manifest",
 ]
 
@@ -158,6 +159,26 @@ def load_scenarios(path: Path) -> list[Scenario]:
 
 def _optional_int(value: str) -> int | None:
     return int(value) if value else None
+
+
+def make_synthetic_map(width: int, height: int, obstacle_density: float, seed: int) -> GridMap:
+    """Return a random passable grid with the requested obstacle density.
+
+    A cell is blocked when a fixed-seed uniform draw falls below
+    ``obstacle_density``, so the same seed always returns the same map.
+    Connectivity between passable cells is not guaranteed.
+    """
+    if width <= 0:
+        raise ValueError(f"width must be positive, got {width}")
+    if height <= 0:
+        raise ValueError(f"height must be positive, got {height}")
+    if not 0.0 <= obstacle_density <= 1.0:
+        raise ValueError(f"obstacle_density must be in [0, 1], got {obstacle_density}")
+    if seed < 0:
+        raise ValueError(f"seed must be non-negative, got {seed}")
+    rng = np.random.default_rng(seed)
+    passable = rng.random((height, width)) >= obstacle_density
+    return GridMap(name="synthetic", width=width, height=height, passable=passable)
 
 
 def read_manifest(path: Path) -> list[ManifestEntry]:

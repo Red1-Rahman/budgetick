@@ -63,19 +63,10 @@ def _diffuse(
     return current
 
 
-def diffuse_influence(
-    passable: BoolArray,
-    initial: FloatArray,
-    steps: int,
-    side_weight: float,
-) -> FloatArray:
-    """Return the influence grid after ``steps`` five-point diffusion steps.
-
-    Each passable cell gets ``side_weight`` from each of its four side neighbours
-    and ``1 - 4 * side_weight`` from itself. Blocked cells always hold zero, so
-    finite starting values on them are ignored. Cells outside the grid contribute
-    zero, so influence leaks at the edges and at walls.
-    """
+def _validated_inputs(
+    passable: BoolArray, initial: FloatArray, steps: int, side_weight: float
+) -> tuple[BoolArray, FloatArray]:
+    """Convert and check diffusion inputs, zeroing blocked cells. Raises on bad input."""
     grid = np.ascontiguousarray(passable, dtype=np.bool_)
     values = np.ascontiguousarray(initial, dtype=np.float64)
     if grid.ndim != 2:
@@ -94,5 +85,21 @@ def diffuse_influence(
         raise ValueError(f"steps must be non-negative, got {steps}")
     if not 0.0 <= side_weight <= _MAX_SIDE_WEIGHT:
         raise ValueError(f"side_weight must be in [0, {_MAX_SIDE_WEIGHT}], got {side_weight}")
-    values = np.where(grid, values, 0.0)
+    return grid, np.where(grid, values, 0.0)
+
+
+def diffuse_influence(
+    passable: BoolArray,
+    initial: FloatArray,
+    steps: int,
+    side_weight: float,
+) -> FloatArray:
+    """Return the influence grid after ``steps`` five-point diffusion steps.
+
+    Each passable cell gets ``side_weight`` from each of its four side neighbours
+    and ``1 - 4 * side_weight`` from itself. Blocked cells always hold zero, so
+    finite starting values on them are ignored. Cells outside the grid contribute
+    zero, so influence leaks at the edges and at walls.
+    """
+    grid, values = _validated_inputs(passable, initial, steps, side_weight)
     return _diffuse(grid, values, steps, float(side_weight))

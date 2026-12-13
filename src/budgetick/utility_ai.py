@@ -51,14 +51,10 @@ def _score_actions(considerations: FloatArray, weights: FloatArray) -> tuple[Int
     return best_action, best_score
 
 
-def score_actions(considerations: FloatArray, weights: FloatArray) -> UtilityResult:
-    """Return the highest-utility action for each agent.
-
-    ``considerations`` has shape ``(agents, actions, considerations)`` and holds one
-    value per consideration, such as distance or health. ``weights`` holds one weight
-    per consideration. An action's utility is the weighted sum of its considerations.
-    Ties keep the lowest action index. Inputs must be finite and non-empty.
-    """
+def _validated_inputs(
+    considerations: FloatArray, weights: FloatArray
+) -> tuple[FloatArray, FloatArray]:
+    """Convert and check scoring inputs. Raises ValueError on bad input."""
     values = np.ascontiguousarray(considerations, dtype=np.float64)
     coefficients = np.ascontiguousarray(weights, dtype=np.float64)
     if values.ndim != 3:
@@ -78,5 +74,17 @@ def score_actions(considerations: FloatArray, weights: FloatArray) -> UtilityRes
         raise ValueError("considerations must contain only finite numbers")
     if not np.isfinite(coefficients).all():
         raise ValueError("weights must contain only finite numbers")
+    return values, coefficients
+
+
+def score_actions(considerations: FloatArray, weights: FloatArray) -> UtilityResult:
+    """Return the highest-utility action for each agent.
+
+    ``considerations`` has shape ``(agents, actions, considerations)`` and holds one
+    value per consideration, such as distance or health. ``weights`` holds one weight
+    per consideration. An action's utility is the weighted sum of its considerations.
+    Ties keep the lowest action index. Inputs must be finite and non-empty.
+    """
+    values, coefficients = _validated_inputs(considerations, weights)
     best_action, best_score = _score_actions(values, coefficients)
     return UtilityResult(best_action=best_action, best_score=best_score)
