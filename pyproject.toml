@@ -71,6 +71,12 @@ source_modules = [
     "budgetick.utility_ai",
     "budgetick.astar",
 ]
+forbidden_modules = ["budgetick.harness", "budgetick.backends", "budgetick.data"]
+
+[[tool.importlinter.contracts]]
+name = "backends know kernels only"
+type = "forbidden"
+source_modules = ["budgetick.backends"]
 forbidden_modules = ["budgetick.harness", "budgetick.data"]
 
 [[tool.importlinter.contracts]]
@@ -79,6 +85,7 @@ type = "forbidden"
 source_modules = ["budgetick.data"]
 forbidden_modules = [
     "budgetick.harness",
+    "budgetick.backends",
     "budgetick.influence_map",
     "budgetick.utility_ai",
     "budgetick.astar",
