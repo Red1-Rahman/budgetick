@@ -1,0 +1,107 @@
+# experiments for budgetick. run from the repository root:
+#   python scripts/run_experiments.py              # every experiment
+#   python scripts/run_experiments.py --only E1    # one experiment id
+#   python scripts/run_experiments.py --output temp/trial
+# E3 (frame budget capacity) and E4 (overhead breakdown) are computed from
+# the E1 and E5 rows during analysis, so they have no entries here.
+# E1 asks for 16 threads, above this machine's 8 logical cores: the runner
+# refuses to start unless python starts with NUMBA_NUM_THREADS=16.
+seed: 20261201
+repeats: 30        # measured repeats per configuration (minimum 30)
+warmup: 1          # warm-up runs, never recorded; the first one checks serial equality
+output: results/raw
+kernel_defaults:
+  steps: 12        # influence diffusion steps
+  side_weight: 0.2 # influence weight received from each of the four sides
+  actions: 5       # utility actions per agent
+  considerations: 4 # utility considerations per action
+  grid: 256        # synthetic astar grid side
+experiments:
+  # E1 strong scaling: fixed size, workers from 1 to twice the logical cores
+  - id: E1
+    label: strong
+    kind: repeat
+    kernel: influence
+    backends: {serial: [1], threads: [1, 2, 4, 8, 16]}
+    sizes: [256, 512]
+  - id: E1
+    label: strong
+    kind: repeat
+    kernel: utility
+    backends: {serial: [1], threads: [1, 2, 4, 8, 16], processes: [2, 4, 8]}
+    sizes: [2000, 20000]
+  - id: E1
+    label: strong
+    kind: repeat
+    kernel: astar
+    backends: {serial: [1], threads: [1, 2, 4, 8, 16]}
+    sizes: [200, 1000]
+  # E2 weak scaling: work per worker stays constant, so the size grows
+  - id: E2
+    label: weak
+    kind: repeat
+    kernel: utility
+    backends: {serial: [1], threads: [1, 2, 4, 8]}
+    weak_base: 2000 # agents per worker
+  - id: E2
+    label: weak
+    kind: repeat
+    kernel: influence
+    backends: {serial: [1], threads: [1, 2, 4, 8]}
+    weak_base: 256  # grid side at one worker; work grows with the area
+  # E5 threads versus processes on the same utility workload
+  - id: E5
+    label: threads-vs-processes
+    kind: repeat
+    kernel: utility
+    backends: {serial: [1], threads: [1, 2, 4, 8], processes: [2, 4, 8]}
+    sizes: [20000]
+  # E6 load imbalance for astar: static blocks versus chunked agents.
+  # the synthetic batch mixes short and long trips, so the work is uneven.
+  - id: E6
+    label: static
+    kind: repeat
+    kernel: astar
+    backends: {serial: [1], threads: [1, 2, 4, 8]}
+    sizes: [1000]
+    schedule: static
+  - id: E6
+    label: chunked
+    kind: repeat
+    kernel: astar
+    backends: {serial: [1], threads: [1, 2, 4, 8]}
+    sizes: [1000]
+    schedule: chunked
+  # E7 jit cold start: every repeat is a fresh python process, so the
+  # first kernel call always pays the compile again.
+  - id: E7
+    label: cold
+    kind: probe
+    kernel: influence
+    sizes: [512]
+  - id: E7
+    label: cold
+    kind: probe
+    kernel: utility
+    sizes: [2000]
+  - id: E7
+    label: cold
+    kind: probe
+    kernel: astar
+    sizes: [500]
+  # validation: one reduced run on sc1 maps after tuning on dao.
+  # sizes is the number of scenario pairs for astar; influence runs the
+  # whole map once and records the cell count as input_size.
+  - id: V
+    label: sc1
+    kind: repeat
+    kernel: astar
+    backends: {serial: [1], threads: [1, 2, 4]}
+    sizes: [50]
+    maps: [sc1/aftershock.map, sc1/archipelago.map, sc1/arcticstation.map]
+  - id: V
+    label: sc1
+    kind: repeat
+    kernel: influence
+    backends: {serial: [1], threads: [1, 2, 4]}
+    maps: [sc1/aftershock.map, sc1/archipelago.map, sc1/arcticstation.map]
