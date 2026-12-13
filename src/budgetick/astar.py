@@ -181,6 +181,33 @@ def _inside(points: IntArray, width: int, height: int) -> bool:
     return bool(((xs >= 0) & (xs < width) & (ys >= 0) & (ys < height)).all())
 
 
+def _validated_grid(passable: BoolArray) -> BoolArray:
+    """Convert and check the grid. Raises ValueError on bad input."""
+    grid = np.ascontiguousarray(passable, dtype=np.bool_)
+    if grid.ndim != 2:
+        raise ValueError("passable must be a 2D array")
+    if grid.shape[0] == 0 or grid.shape[1] == 0:
+        raise ValueError("passable must not be empty")
+    return grid
+
+
+def _validated_points(
+    grid: BoolArray, starts: IntArray, goals: IntArray
+) -> tuple[IntArray, IntArray]:
+    """Check both point arrays against the grid. Raises ValueError on bad input."""
+    height, width = grid.shape
+    source = _point_array(starts, "starts")
+    target = _point_array(goals, "goals")
+    if source.shape != target.shape:
+        raise ValueError(f"starts {source.shape} and goals {target.shape} must have the same shape")
+    for name, points in (("starts", source), ("goals", target)):
+        if not _inside(points, width, height):
+            raise ValueError(f"{name} has a point outside the {width}x{height} map")
+        if not grid[points[:, 1], points[:, 0]].all():
+            raise ValueError(f"{name} has a blocked point")
+    return source, target
+
+
 def shortest_path_length(
     passable: BoolArray, start: tuple[int, int], goal: tuple[int, int]
 ) -> float:
@@ -193,12 +220,8 @@ def shortest_path_length(
     Raises ``ValueError`` when the grid is not 2D or is empty, or when start or goal
     is outside the map or blocked.
     """
-    grid = np.ascontiguousarray(passable, dtype=np.bool_)
-    if grid.ndim != 2:
-        raise ValueError("passable must be a 2D array")
+    grid = _validated_grid(passable)
     height, width = grid.shape
-    if height == 0 or width == 0:
-        raise ValueError("passable must not be empty")
     start_x, start_y = start
     goal_x, goal_y = goal
     for name, x, y in (("start", start_x, start_y), ("goal", goal_x, goal_y)):
@@ -220,19 +243,6 @@ def shortest_path_lengths(passable: BoolArray, starts: IntArray, goals: IntArray
     bad shape, non-integer or empty points, points outside the map, or points
     on blocked cells.
     """
-    grid = np.ascontiguousarray(passable, dtype=np.bool_)
-    if grid.ndim != 2:
-        raise ValueError("passable must be a 2D array")
-    height, width = grid.shape
-    if height == 0 or width == 0:
-        raise ValueError("passable must not be empty")
-    source = _point_array(starts, "starts")
-    target = _point_array(goals, "goals")
-    if source.shape != target.shape:
-        raise ValueError(f"starts {source.shape} and goals {target.shape} must have the same shape")
-    for name, points in (("starts", source), ("goals", target)):
-        if not _inside(points, width, height):
-            raise ValueError(f"{name} has a point outside the {width}x{height} map")
-        if not grid[points[:, 1], points[:, 0]].all():
-            raise ValueError(f"{name} has a blocked point")
+    grid = _validated_grid(passable)
+    source, target = _validated_points(grid, starts, goals)
     return _batch_lengths(grid, source, target)
