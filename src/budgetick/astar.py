@@ -10,7 +10,7 @@ from numba import njit
 
 from budgetick._types import BoolArray, FloatArray, IntArray
 
-__all__ = ["shortest_path_length"]
+__all__ = ["shortest_path_length", "shortest_path_lengths"]
 
 _SQRT2 = math.sqrt(2.0)
 # eight moves: north west, north, north east, west, east, south west, south, south east
@@ -149,6 +149,38 @@ def _astar(passable: BoolArray, start_x: int, start_y: int, goal_x: int, goal_y:
     return np.inf
 
 
+@njit(cache=False)
+def _batch_lengths(passable: BoolArray, starts: IntArray, goals: IntArray) -> FloatArray:
+    """Run one a star per row. Requires validated (n, 2) int64 point arrays."""
+    count = starts.shape[0]
+    lengths = np.empty(count, dtype=np.float64)
+    for index in range(count):
+        lengths[index] = _astar(
+            passable, starts[index, 0], starts[index, 1], goals[index, 0], goals[index, 1]
+        )
+    return lengths
+
+
+def _point_array(points: IntArray, name: str) -> IntArray:
+    """Return validated (n, 2) int64 points for one side of the batch."""
+    raw = np.asarray(points)
+    if not np.issubdtype(raw.dtype, np.integer):
+        raise ValueError(f"{name} must contain integers, got dtype {raw.dtype}")
+    values = np.ascontiguousarray(raw, dtype=np.int64)
+    if values.ndim != 2 or values.shape[1] != 2:
+        raise ValueError(f"{name} must have shape (n, 2), got {values.shape}")
+    if values.shape[0] == 0:
+        raise ValueError(f"{name} must not be empty")
+    return values
+
+
+def _inside(points: IntArray, width: int, height: int) -> bool:
+    """Return True when every (x, y) row lies inside the width by height map."""
+    xs = points[:, 0]
+    ys = points[:, 1]
+    return bool(((xs >= 0) & (xs < width) & (ys >= 0) & (ys < height)).all())
+
+
 def shortest_path_length(
     passable: BoolArray, start: tuple[int, int], goal: tuple[int, int]
 ) -> float:
@@ -177,3 +209,30 @@ def shortest_path_length(
     if start == goal:
         return 0.0
     return float(_astar(grid, start_x, start_y, goal_x, goal_y))
+
+
+def shortest_path_lengths(passable: BoolArray, starts: IntArray, goals: IntArray) -> FloatArray:
+    """Return the octile shortest path length for every (start, goal) pair.
+
+    ``starts`` and ``goals`` are integer arrays of shape ``(n, 2)`` whose rows
+    are ``(x, y)`` pairs, the same convention as ``shortest_path_length``.
+    Unreachable goals give infinity. Raises ``ValueError`` for a bad grid, a
+    bad shape, non-integer or empty points, points outside the map, or points
+    on blocked cells.
+    """
+    grid = np.ascontiguousarray(passable, dtype=np.bool_)
+    if grid.ndim != 2:
+        raise ValueError("passable must be a 2D array")
+    height, width = grid.shape
+    if height == 0 or width == 0:
+        raise ValueError("passable must not be empty")
+    source = _point_array(starts, "starts")
+    target = _point_array(goals, "goals")
+    if source.shape != target.shape:
+        raise ValueError(f"starts {source.shape} and goals {target.shape} must have the same shape")
+    for name, points in (("starts", source), ("goals", target)):
+        if not _inside(points, width, height):
+            raise ValueError(f"{name} has a point outside the {width}x{height} map")
+        if not grid[points[:, 1], points[:, 0]].all():
+            raise ValueError(f"{name} has a blocked point")
+    return _batch_lengths(grid, source, target)
