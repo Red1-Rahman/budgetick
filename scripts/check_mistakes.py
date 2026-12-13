@@ -320,6 +320,29 @@ def _check_scenario_tolerance() -> list[str]:
     return problems
 
 
+def _check_process_main_guard() -> list[str]:
+    """Entry scripts that start worker processes need a __main__ guard.
+
+    spawn re-runs the main module inside every child, so without the guard each
+    child starts its own pool of children and the run cascades until it hangs.
+    """
+    starts_processes = ("utility_processes_", "multiprocessing")
+    guarded = ('if __name__ == "__main__"', "if __name__ == '__main__'")
+    problems = []
+    for path in _tracked():
+        if not path.startswith("scripts/") or not path.endswith(".py") or path == _SELF:
+            continue
+        text = (_ROOT / path).read_text(encoding="utf-8")
+        if any(token in text for token in starts_processes) and not any(
+            guard in text for guard in guarded
+        ):
+            problems.append(
+                f"{path}: starts worker processes but has no if __name__ == "
+                '"__main__" guard; spawn re-runs the script in every child'
+            )
+    return problems
+
+
 _CHECKS: list[tuple[str, str, Callable[[], list[str]]]] = [
     ("M001", "private files and downloads must never be committed", _check_private_files),
     ("M002", "one case per name, underscores not hyphens (naming rule)", _check_file_names),
@@ -338,6 +361,11 @@ _CHECKS: list[tuple[str, str, Callable[[], list[str]]]] = [
         "M019",
         "scenario lengths are rounded, so test tolerances must be loose",
         _check_scenario_tolerance,
+    ),
+    (
+        "M020",
+        "entry scripts that start worker processes need a __main__ guard",
+        _check_process_main_guard,
     ),
 ]
 
