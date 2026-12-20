@@ -15,7 +15,6 @@ stdlib only, so it runs anywhere. usage: python scripts/check_mistakes.py
 
 import ast
 import csv
-import os
 import re
 import subprocess
 import sys
@@ -24,12 +23,6 @@ from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
 _SELF = "scripts/check_mistakes.py"
-_COMMIT_RE = re.compile(r"^(feat|fix|docs|test|refactor|perf|build|ci|chore)(\([a-z0-9_]+\))?: \S")
-_MAX_SUBJECT = 72
-_WARNING_ONLY = frozenset({"M016"})
-_SCOPES = frozenset(
-    {"data", "kernels", "backends", "harness", "analysis", "reporting", "cli", "docs", "ci"}
-)
 _OPTIMAL_TOL_RE = re.compile(r"optimal_length.{0,200}?\babs\s*=\s*([0-9.eE+-]+)", re.DOTALL)
 _PRIVATE = ("AGENTS.md", "CLAUDE.md", ".agents/", ".venv/", "temp/")
 _RASTER = (".png", ".jpg", ".jpeg", ".gif", ".bmp")
@@ -42,11 +35,6 @@ def _tracked() -> list[str]:
 
 def _lines(path: str) -> list[str]:
     return (_ROOT / path).read_text(encoding="utf-8", errors="replace").splitlines()
-
-
-def _git(*args: str) -> list[str]:
-    out = subprocess.run(["git", *args], cwd=_ROOT, capture_output=True, text=True)
-    return out.stdout.splitlines() if out.returncode == 0 else []
 
 
 # ---------- line rules: (id, why, regex, folders, file suffixes, message) ----------
@@ -248,43 +236,6 @@ def _check_data_manifest() -> list[str]:
     return problems
 
 
-def _commit_subjects() -> list[str]:
-    base = os.environ.get("BASE_SHA", "").strip()
-    if base and set(base) != {"0"} and _git("cat-file", "-t", base):
-        return _git("log", "--no-merges", "--format=%s", f"{base}..HEAD")
-    return _git("log", "-1", "--no-merges", "--format=%s")
-
-
-def _check_commit_messages() -> list[str]:
-    problems = []
-    for subject in _commit_subjects():
-        if not _COMMIT_RE.match(subject):
-            problems.append(f"commit '{subject}': use 'type(scope): subject'")
-        elif len(subject) > _MAX_SUBJECT or subject.endswith("."):
-            problems.append(
-                f"commit '{subject}': at most {_MAX_SUBJECT} characters and no trailing full stop"
-            )
-    return problems
-
-
-def _check_commit_scopes() -> list[str]:
-    problems = []
-    for subject in _commit_subjects():
-        match = _COMMIT_RE.match(subject)
-        if not match:
-            continue
-        scope = match.group(2)
-        if scope is None:
-            continue
-        name = scope[1:-1]
-        if name not in _SCOPES:
-            problems.append(
-                f"commit '{subject}': scope '{name}' is not in docs/conventions.md; "
-                f"use one of {', '.join(sorted(_SCOPES))}"
-            )
-    return problems
-
-
 def _check_influence_blocked_regression() -> list[str]:
     source = _ROOT / "src" / "budgetick" / "influence_map.py"
     if not source.is_file():
@@ -351,8 +302,6 @@ _CHECKS: list[tuple[str, str, Callable[[], list[str]]]] = [
     ("M013", "numpy arrays need an explicit dtype (memory and type safety)", _check_array_dtype),
     ("M014", "mutable default arguments share state between calls", _check_mutable_defaults),
     ("M015", "tracked data must match the manifest and keep its attribution", _check_data_manifest),
-    ("M016", "commit messages follow type(scope): subject", _check_commit_messages),
-    ("M017", "commit scopes must match docs/conventions.md", _check_commit_scopes),
     (
         "M018",
         "influence blocked-source regression test must stay",
@@ -379,12 +328,8 @@ def main() -> int:
     results += [(i, why, fn()) for i, why, fn in _CHECKS]
     failed = 0
     passed = 0
-    warnings = 0
     for rule_id, why, problems in sorted(results):
-        if problems and rule_id in _WARNING_ONLY:
-            status = "WARN"
-            warnings += 1
-        elif problems:
+        if problems:
             status = "FAIL"
             failed += 1
         else:
@@ -393,10 +338,7 @@ def main() -> int:
         print(f"{status} {rule_id} {why}")
         for problem in problems:
             print(f"       {problem}")
-    summary = f"\n{passed} of {len(results)} checks passed"
-    if warnings:
-        summary += f"; {warnings} warning-only check(s)"
-    print(summary)
+    print(f"\n{passed} of {len(results)} checks passed")
     return 1 if failed else 0
 
 

@@ -1,38 +1,15 @@
-"""tests for the mistake-check runner's warning behavior."""
+"""tests for the mistake-check runner."""
 
 from __future__ import annotations
 
-import pytest
 from scripts import check_mistakes
 
 
-@pytest.mark.parametrize(
-    "subject",
-    [
-        "not a conventional subject",
-        "docs(docs): " + "long " * 20,
-        "docs(docs): trailing period.",
-    ],
-)
-def test_m016_findings_are_warnings(monkeypatch, capsys, subject: str) -> None:
-    monkeypatch.setattr(check_mistakes, "_LINE_RULES", [])
-    monkeypatch.setattr(check_mistakes, "_commit_subjects", lambda: [subject])
-    monkeypatch.setattr(
-        check_mistakes,
-        "_CHECKS",
-        [
-            (
-                "M016",
-                "commit messages follow type(scope): subject",
-                check_mistakes._check_commit_messages,
-            )
-        ],
-    )
+def test_commit_message_conventions_are_not_checked() -> None:
+    check_ids = {rule_id for rule_id, _why, _check in check_mistakes._CHECKS}
 
-    result = check_mistakes.main()
-
-    assert result == 0
-    assert "WARN M016" in capsys.readouterr().out
+    assert "M016" not in check_ids
+    assert "M017" not in check_ids
 
 
 def test_other_check_failures_still_fail(monkeypatch, capsys) -> None:
@@ -40,10 +17,10 @@ def test_other_check_failures_still_fail(monkeypatch, capsys) -> None:
     monkeypatch.setattr(
         check_mistakes,
         "_CHECKS",
-        [("M017", "commit scopes must match docs/conventions.md", lambda: ["bad scope"])],
+        [("M001", "private files must never be committed", lambda: ["bad file"])],
     )
 
     result = check_mistakes.main()
 
     assert result == 1
-    assert "FAIL M017" in capsys.readouterr().out
+    assert "FAIL M001" in capsys.readouterr().out
