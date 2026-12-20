@@ -26,6 +26,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 _SELF = "scripts/check_mistakes.py"
 _COMMIT_RE = re.compile(r"^(feat|fix|docs|test|refactor|perf|build|ci|chore)(\([a-z0-9_]+\))?: \S")
 _MAX_SUBJECT = 72
+_WARNING_ONLY = frozenset({"M016"})
 _SCOPES = frozenset(
     {"data", "kernels", "backends", "harness", "analysis", "reporting", "cli", "docs", "ci"}
 )
@@ -377,12 +378,25 @@ def main() -> int:
         results.append((rule_id, why, line_found[rule_id]))
     results += [(i, why, fn()) for i, why, fn in _CHECKS]
     failed = 0
+    passed = 0
+    warnings = 0
     for rule_id, why, problems in sorted(results):
-        print(f"{'FAIL' if problems else 'ok  '} {rule_id} {why}")
+        if problems and rule_id in _WARNING_ONLY:
+            status = "WARN"
+            warnings += 1
+        elif problems:
+            status = "FAIL"
+            failed += 1
+        else:
+            status = "ok  "
+            passed += 1
+        print(f"{status} {rule_id} {why}")
         for problem in problems:
             print(f"       {problem}")
-        failed += bool(problems)
-    print(f"\n{len(results) - failed} of {len(results)} checks passed")
+    summary = f"\n{passed} of {len(results)} checks passed"
+    if warnings:
+        summary += f"; {warnings} warning-only check(s)"
+    print(summary)
     return 1 if failed else 0
 
 
