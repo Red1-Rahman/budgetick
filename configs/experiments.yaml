@@ -51,7 +51,7 @@ experiments:
     weak_base: 256  # grid side at one worker; work grows with the area
   # E5 threads versus processes on the same utility workload
   - id: E5
-    label: threads-vs-processes
+    label: threads_vs_processes
     kind: repeat
     kernel: utility
     backends: {serial: [1], threads: [1, 2, 4, 8], processes: [2, 4, 8]}

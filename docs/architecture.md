@@ -94,7 +94,7 @@ sequenceDiagram
             hb-->>cli: rows
         end
         cli->>io: write_results(rows, hardware, name.csv, name.json)
-        io-->>you: results/raw/E1_..._....csv plus hardware json
+        io-->>you: results/raw/e1_..._....csv plus hardware json
     end
 ```
 

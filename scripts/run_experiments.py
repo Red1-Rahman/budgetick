@@ -291,9 +291,14 @@ def _load_config(path: Path) -> RunConfig:
     )
 
 
+def _clean_name(text: str) -> str:
+    """Make a result name follow the naming rule: one case, underscores only."""
+    return text.lower().replace("-", "_")
+
+
 def _entry_name(entry: Entry) -> str:
     """The experiment column and file stem of one entry, without its map."""
-    return f"{entry.id}_{entry.kernel}_{entry.label}"
+    return _clean_name(f"{entry.id}_{entry.kernel}_{entry.label}")
 
 
 def _named(entry: Entry) -> list[tuple[str, GridMap | None, list[Scenario] | None]]:
@@ -306,7 +311,8 @@ def _named(entry: Entry) -> list[tuple[str, GridMap | None, list[Scenario] | Non
         scenarios: list[Scenario] | None = None
         if entry.kernel == "astar":
             scenarios = load_scenarios(_SCENARIOS / f"{map_ref}.scen")
-        named.append((f"{_entry_name(entry)}-{Path(map_ref).stem}", grid, scenarios))
+        map_name = _clean_name(Path(map_ref).stem)
+        named.append((f"{_entry_name(entry)}_{map_name}", grid, scenarios))
     return named
 
 

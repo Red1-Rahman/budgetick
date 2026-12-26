@@ -95,7 +95,7 @@ _SMOKE_EXPERIMENTS: tuple[dict[str, object], ...] = (
     ),
     _entry(
         id="E2",
-        label="weak",
+        label="weak-scaling",
         kernel="utility",
         backends={"serial": [1], "threads": [2]},
         weak_base=32,
@@ -139,12 +139,12 @@ def _rows(output: Path, name: str) -> list[dict[str, str]]:
 
 def test_smoke_run_writes_one_csv_per_experiment(smoke: Path) -> None:
     expected = {
-        "E1_influence_strong": 90,  # 3 backend-worker configs x 30 repeats
-        "E1_utility_strong": 120,  # 4 configs x 30
-        "E1_astar_strong": 90,  # 3 configs x 30
-        "E2_utility_weak": 60,  # 2 configs x 30
-        "E7_influence_cold": 2,  # 2 probe repeats
-        "V_astar_sc1-aftershock": 60,  # 2 configs x 30
+        "e1_influence_strong": 90,  # 3 backend-worker configs x 30 repeats
+        "e1_utility_strong": 120,  # 4 configs x 30
+        "e1_astar_strong": 90,  # 3 configs x 30
+        "e2_utility_weak_scaling": 60,  # 2 configs x 30
+        "e7_influence_cold": 2,  # 2 probe repeats
+        "v_astar_sc1_aftershock": 60,  # 2 configs x 30
     }
     for name, count in expected.items():
         rows = _rows(smoke, name)
@@ -156,13 +156,13 @@ def test_smoke_run_writes_one_csv_per_experiment(smoke: Path) -> None:
 
 
 def test_weak_scaling_size_grows_with_workers(smoke: Path) -> None:
-    rows = _rows(smoke, "E2_utility_weak")
+    rows = _rows(smoke, "e2_utility_weak_scaling")
     sizes = {(row["backend"], row["workers"]): int(row["input_size"]) for row in rows}
     assert sizes == {("serial", "1"): 32, ("threads", "2"): 64}
 
 
 def test_probe_rows_time_only_the_first_call(smoke: Path) -> None:
-    rows = _rows(smoke, "E7_influence_cold")
+    rows = _rows(smoke, "e7_influence_cold")
     assert len(rows) == 2
     assert all(row["backend"] == "serial" for row in rows)
     assert all(int(row["setup_ns"]) == 0 for row in rows)
